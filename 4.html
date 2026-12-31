@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Happy New Year 2027</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #040716; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: #fff; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .content {
+    position: fixed; left: 0; right: 0; top: 3vh;
+    text-align: center; padding: 0 12px; pointer-events: none;
+  }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(2.2rem, 8vw, 5.5rem);
+    line-height: 1.1;
+    background: linear-gradient(100deg, #b8862b 0%, #ffe9a8 25%, #fff8e1 40%, #e0a93c 60%, #ffe9a8 80%, #b8862b 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 18px rgba(255, 190, 70, .45));
+    animation: shine 6s linear infinite;
+  }
+  .subtitle {
+    margin-top: 10px; letter-spacing: .25em; text-transform: uppercase;
+    font-size: clamp(.7rem, 2.5vw, 1rem); color: #cfd8ff;
+  }
+  .countdown {
+    display: flex; justify-content: center; gap: clamp(6px, 2vw, 18px);
+    margin-top: 24px;
+  }
+  .box {
+    min-width: clamp(68px, 18vw, 120px);
+    padding: 14px 6px 10px;
+    background: rgba(255, 255, 255, .07);
+    border: 1px solid rgba(255, 220, 150, .3);
+    border-radius: 16px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .15);
+  }
+  .num {
+    display: block; font-size: clamp(1.8rem, 7vw, 3.6rem);
+    font-weight: 700; font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 14px rgba(255, 210, 120, .7);
+  }
+  .label {
+    display: block; font-size: clamp(.6rem, 2vw, .8rem);
+    letter-spacing: .15em; text-transform: uppercase; color: #ffd98a;
+  }
+  .hidden { display: none; }
+  .party h1 { animation: shine 2s linear infinite, pop 1.2s ease-in-out infinite; }
+
+  button {
+    position: fixed; right: 14px; bottom: 14px; z-index: 2;
+    padding: 10px 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(255, 220, 150, .4);
+    background: rgba(0, 0, 0, .45); color: #fff; font-size: .9rem;
+  }
+  button:hover { background: rgba(255, 190, 70, .25); }
+
+  @keyframes shine { to { background-position: -200% center; } }
+  @keyframes pop { 50% { transform: scale(1.05); } }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+
+<div class="content" id="content">
+  <h1 id="title">Happy New Year</h1>
+  <p class="subtitle" id="subtitle">Koh Norea Bridge, Phnom Penh · Countdown to 2027</p>
+  <div class="countdown" id="countdown">
+    <div class="box"><span class="num" id="days">00</span><span class="label">Days</span></div>
+    <div class="box"><span class="num" id="hours">00</span><span class="label">Hours</span></div>
+    <div class="box"><span class="num" id="minutes">00</span><span class="label">Minutes</span></div>
+    <div class="box"><span class="num" id="seconds">00</span><span class="label">Seconds</span></div>
+  </div>
+</div>
+
+<button id="soundBtn">Sound: Off</button>
+
+<script>
+// ---------- Countdown (Cambodia time: Asia/Phnom_Penh, UTC+7) ----------
+// Cambodia midnight on 1 January 2027 is 17:00 UTC on 31 December 2026.
+// Using the UTC instant makes the countdown correct even if the visitor's
+// computer is set to a different time zone.
+const target = new Date(Date.UTC(2026, 11, 31, 17, 0, 0));
+let party = false;
+
+function updateCountdown() {
+  const diff = target - new Date();
+  if (diff <= 0) {
+    if (!party) {
+      party = true;
+      stopWaitingSong(1.2);
+      document.getElementById("content").classList.add("party");
+      document.getElementById("title").textContent = "Happy New Year 2027!";
+      document.getElementById("subtitle").textContent = "Wishing you health, joy and success";
+      document.getElementById("countdown").classList.add("hidden");
+      // The first fireworks and New Year chime happen at Cambodia midnight.
+      launch(); launch(); launch();
+      playNewYearChime();
+    }
+    return;
+  }
+  const s = Math.ceil(diff / 1000);
+  const set = (id, v) => document.getElementById(id).textContent = String(v).padStart(2, "0");
+  set("days", Math.floor(s / 86400));
+  set("hours", Math.floor(s / 3600) % 24);
+  set("minutes", Math.floor(s / 60) % 60);
+  set("seconds", s % 60);
+}
+// Countdown updates start after the audio controls are initialized.
+
+// ---------- Scene ----------
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+const sky = document.createElement("canvas");    // stars and moon
+const city = document.createElement("canvas");   // buildings
+const fx = document.createElement("canvas");     // fireworks
+const fctx = fx.getContext("2d");
+let W, H, horizon, scale, twinkles = [];
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  W = innerWidth; H = innerHeight;
+  horizon = Math.round(H * 0.78);
+  scale = Math.max(0.6, Math.min(W, H) / 800);
+  for (const c of [canvas, sky, city, fx]) {
+    c.width = W * dpr; c.height = H * dpr;
+    c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  drawSky();
+  drawCity();
+}
+
+function drawSky() {
+  const g = sky.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 0, horizon);
+  grad.addColorStop(0, "#030817");
+  grad.addColorStop(0.38, "#071b3b");
+  grad.addColorStop(0.72, "#102b59");
+  grad.addColorStop(1, "#24144f");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  // Soft aurora-style color glows add depth without changing the bridge.
+  const aurora = g.createRadialGradient(W * .22, horizon * .48, 0, W * .22, horizon * .48, W * .62);
+  aurora.addColorStop(0, "rgba(0,210,190,.20)");
+  aurora.addColorStop(1, "rgba(0,210,190,0)");
+  g.fillStyle = aurora;
+  g.fillRect(0, 0, W, H);
+  const violet = g.createRadialGradient(W * .86, horizon * .30, 0, W * .86, horizon * .30, W * .55);
+  violet.addColorStop(0, "rgba(120,75,255,.24)");
+  violet.addColorStop(1, "rgba(120,75,255,0)");
+  g.fillStyle = violet;
+  g.fillRect(0, 0, W, H);
+
+  // stars
+  for (let i = 0; i < W * horizon / 9000; i++) {
+    g.fillStyle = `rgba(255,255,255,${rand(0.15, 0.8)})`;
+    g.beginPath();
+    g.arc(rand(0, W), Math.pow(Math.random(), 1.4) * horizon * 0.85, rand(0.3, 1.2), 0, 7);
+    g.fill();
+  }
+  twinkles = Array.from({ length: 40 }, () => ({ x: rand(0, W), y: rand(0, horizon * 0.6), p: rand(0, 7) }));
+}
+
+// ---------- Koh Norea Bridge at night ----------
+let X, Y, K;
+function setView() {
+  const tall = W < H;
+  const sx = tall ? W / 1000 : W / 1280;
+  const sy = Math.min(sx * (tall ? 2 : 1), (horizon - H * 0.41) / 372);
+  X = x => W / 2 + (x - (tall ? 560 : 640)) * sx;
+  Y = y => horizon - (522 - y) * sy;
+  K = Math.max(0.45, Math.min(sx, sy));
+}
+
+const deckLine = [[-500, 520], [0, 488], [200, 464], [500, 440], [850, 436], [1280, 446], [1800, 468]];
+function deckY(x) {
+  for (let i = 1; i < deckLine.length; i++) {
+    const [x1, y1] = deckLine[i - 1], [x2, y2] = deckLine[i];
+    if (x <= x2) return y1 + (y2 - y1) * (x - x1) / (x2 - x1);
+  }
+  return 468;
+}
+
+function neon(g, color, width, points) {
+  g.beginPath();
+  points.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)));
+  g.strokeStyle = color; g.shadowColor = color;
+  g.shadowBlur = 12 * K; g.lineWidth = width * K; g.stroke();
+  g.shadowBlur = 0; g.lineWidth = width * K * 0.35;
+  g.strokeStyle = "rgba(255,235,255,.75)"; g.stroke();
+}
+
+const angkor = [[-1,1],[-1,.35],[-.75,.35],[-.6,-.35],[-.45,.2],[-.22,.1],[0,-1],[.22,.1],[.45,.2],[.6,-.35],[.75,.35],[1,.35],[1,1]];
+function inside(px, py, poly) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+function cableFan(g, px, y1, y2, far, near, n, tw, th) {
+  const lines = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), x = far + (near - far) * t;
+    lines.push({ t, a: [px, y1 + (y2 - y1) * t], b: [x, deckY(x)] });
+  }
+  for (const l of lines) neon(g, l.t < .27 || l.t > .7 ? "#3a36ff" : "#ff237c", 4.2, [l.a, l.b]);
+
+  const m = lines[Math.floor(n * .48)];
+  const cx = m.a[0] + (m.b[0] - m.a[0]) * .42, cy = m.a[1] + (m.b[1] - m.a[1]) * .42;
+  const shape = angkor.map(([x, y]) => [cx + x * tw / 2, cy + y * th / 2]);
+  for (const l of lines) {
+    let part = [];
+    for (let s = 0; s <= 300; s++) {
+      const x = l.a[0] + (l.b[0] - l.a[0]) * s / 300, y = l.a[1] + (l.b[1] - l.a[1]) * s / 300;
+      if (inside(x, y, shape)) part.push([x, y]);
+      else if (part.length) { neon(g, "#f4eaff", 5, part); part = []; }
+    }
+    if (part.length) neon(g, "#f4eaff", 5, part);
+  }
+}
+
+function pylon(g, x, top, base, w) {
+  const loopY = top + w * 1.05;
+  g.fillStyle = "#24105a";
+  g.fillRect(X(x - w / 2), Y(loopY), X(x + w / 2) - X(x - w / 2), Y(base) - Y(loopY));
+  neon(g, "#ff5ad0", 6, [[x - w / 2, base], [x - w / 2, loopY]]);
+  neon(g, "#ff5ad0", 6, [[x + w / 2, base], [x + w / 2, loopY]]);
+  neon(g, "#ffd27a", 4, [[x, base], [x, loopY + w * .8]]);
+  for (const [color, r, width] of [["#ff5ad0", 1, 6], ["#ffd27a", .55, 3]]) {
+    const pts = [];
+    for (let a = 0; a <= 40; a++) {
+      const q = a / 40 * Math.PI * 2;
+      pts.push([x + Math.cos(q) * w * .58 * r, loopY + Math.sin(q) * w * 1.05 * r]);
+    }
+    neon(g, color, width, pts);
+  }
+}
+
+function lamp(g, x, y, color, r) {
+  g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 14 * K;
+  g.beginPath(); g.arc(X(x), Y(y), r * K, 0, 7); g.fill();
+  g.shadowBlur = 0;
+}
+
+function drawCity() {
+  setView();
+  const g = city.getContext("2d");
+  g.clearRect(0, 0, W, H);
+  g.lineCap = "round"; g.lineJoin = "round";
+
+  g.fillStyle = "#1b0c4a";
+  g.fillRect(X(-30), Y(135), X(72) - X(-30), horizon - Y(135));
+  g.fillStyle = "rgba(190,150,255,.4)";
+  for (let y = 150; y < 440; y += 11)
+    for (let x = -22; x < 64; x += 10)
+      if (Math.random() < .55) g.fillRect(X(x), Y(y), 3 * K, 3 * K);
+
+  for (let x = -400; x < 1700; x += rand(14, 40)) {
+    const top = rand(488, 514);
+    g.fillStyle = "#0b0630";
+    g.fillRect(X(x), Y(top), X(x + 34) - X(x), horizon - Y(top));
+    if (Math.random() < .75) lamp(g, x + rand(4, 28), rand(top + 3, 518), Math.random() < .7 ? "#ffc978" : "#bcd4ff", 1.8);
+  }
+
+  cableFan(g, 180, 335, 440, 22, 165, 12, 66, 46);
+  cableFan(g, 210, 335, 440, 412, 228, 12, 66, 46);
+  cableFan(g, 822, 236, 392, 498, 788, 15, 114, 78);
+  cableFan(g, 856, 230, 392, 1445, 945, 15, 126, 80);
+  pylon(g, 195, 270, 465, 20);
+  pylon(g, 839, 148, 438, 31);
+
+  g.fillStyle = "#0c0732";
+  g.beginPath();
+  deckLine.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)));
+  [...deckLine].reverse().forEach(([x, y]) => g.lineTo(X(x), Y(y + (x > 150 && x < 900 ? 32 : 18))));
+  g.fill();
+  for (const x of [178, 195, 212, 822, 856]) g.fillRect(X(x - 6), Y(deckY(x)), X(x + 6) - X(x - 6), horizon - Y(deckY(x)));
+  neon(g, "#4a2bd0", 2, deckLine);
+
+  for (const x of [410, 515, 640, 775, 930, 1130]) {
+    neon(g, "#4b3b8f", 2, [[x, deckY(x)], [x, deckY(x) - 42]]);
+    lamp(g, x, deckY(x) - 42, "#ffd9b0", 3.5);
+  }
+  lamp(g, 450, 432, "#38ff8a", 6);
+  for (let x = 478; x < 556; x += 9) lamp(g, x, 470, "#ffd58a", 2.4);
+  for (let x = 815; x < 915; x += 13) lamp(g, x, rand(478, 492), "#dfe8ff", 2.4);
+}
+
+function drawTraffic(now) {
+  for (let i = 0; i < 10; i++) {
+    const right = i % 2 === 0;
+    const d = (i * 190 + now * (0.05 + (i % 3) * 0.012)) % 1900;
+    const x = (right ? d : 1900 - d) - 300;
+    ctx.fillStyle = right ? "#fff6d5" : "#ff5548";
+    ctx.fillRect(X(x), Y(deckY(x)) - (right ? 2 : 4) * K, 7 * K, 2.5 * K);
+  }
+}
+
+// ---------- Fireworks ----------
+const rockets = [], sparks = [];
+let flash = 0, flashHue = 40, nextLaunch = 0;
+
+function launch(x = rand(W * .08, W * .92), y = rand(H * .1, horizon * .6)) {
+  const frames = rand(55, 75);
+  rockets.push({ x, y: horizon, vx: rand(-.4, .4), vy: (y - horizon) / frames, life: frames, hue: rand(0, 360) });
+}
+
+function explode(r) {
+  const type = Math.floor(rand(0, 3));
+  const count = type === 1 ? 70 : 150;
+  const speed = rand(3.5, 6) * scale;
+  const hue = type === 2 ? 42 : r.hue;
+  for (let i = 0; i < count; i++) {
+    const a = type === 1 ? i / count * Math.PI * 2 : rand(0, Math.PI * 2);
+    const v = type === 1 ? speed * .8 : speed * Math.sqrt(Math.random());
+    sparks.push({
+      x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      hue: hue + rand(-15, 15), life: 1,
+      decay: type === 2 ? rand(.006, .01) : rand(.01, .018),
+      drag: type === 2 ? .955 : .965
+    });
+  }
+  flash = 1; flashHue = hue;
+  boom();
+}
+
+function updateFireworks(dt) {
+  fctx.globalCompositeOperation = "destination-out";
+  fctx.fillStyle = `rgba(0,0,0,${1 - Math.pow(.8, dt)})`;
+  fctx.fillRect(0, 0, W, H);
+  fctx.globalCompositeOperation = "lighter";
+
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    r.x += r.vx * dt; r.y += r.vy * dt; r.life -= dt;
+    fctx.fillStyle = "#ffd9a0";
+    fctx.beginPath(); fctx.arc(r.x + rand(-1, 1), r.y, 2 * scale, 0, 7); fctx.fill();
+    if (r.life <= 0) { explode(r); rockets.splice(i, 1); }
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i];
+    p.vx *= Math.pow(p.drag, dt);
+    p.vy = p.vy * Math.pow(p.drag, dt) + .045 * scale * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.life -= p.decay * dt;
+    if (p.life <= 0) { sparks.splice(i, 1); continue; }
+    const twinkle = p.life < .35 && Math.random() < .4 ? .2 : 1;
+    fctx.fillStyle = `hsla(${p.hue},100%,${55 + p.life * 35}%,${p.life * twinkle})`;
+    fctx.beginPath(); fctx.arc(p.x, p.y, (.8 + p.life * 1.4) * scale, 0, 7); fctx.fill();
+  }
+}
+
+// ---------- Sound ----------
+let audio = null, soundOn = false, chimePlayed = false;
+let waitingTimer = null, waitingBus = null, waitingStep = 0;
+const soundBtn = document.getElementById("soundBtn");
+
+// Gentle looping countdown song (Cmaj9 -> Am9 -> Fmaj7 -> G6sus4)
+const WAIT_BARS = [
+  { chord: [130.81, 196.00, 246.94, 293.66], notes: [523.25, 659.25, 587.33, 493.88] },
+  { chord: [110.00, 164.81, 220.00, 246.94], notes: [440.00, 523.25, 659.25, 587.33] },
+  { chord: [174.61, 220.00, 261.63, 329.63], notes: [523.25, 440.00, 587.33, 659.25] },
+  { chord: [196.00, 246.94, 293.66, 329.63], notes: [587.33, 493.88, 392.00, 493.88] }
+];
+
+function ensureAudio() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === "suspended") audio.resume();
+}
+
+function playWaitingStep() {
+  if (!soundOn || !audio || party || !waitingBus) return;
+  const now = audio.currentTime;
+  const bar = WAIT_BARS[Math.floor(waitingStep / 4) % WAIT_BARS.length];
+  const beat = waitingStep % 4;
+  const stepDur = 0.65;
+
+  // Warm pad on beat 0 of each bar
+  if (beat === 0) {
+    const padDur = stepDur * 4.15;
+    bar.chord.forEach((freq, i) => {
+      const osc = audio.createOscillator();
+      const filter = audio.createBiquadFilter();
+      const gain = audio.createGain();
+      osc.type = i === 0 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(850, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(i === 0 ? 0.14 : 0.06, now + 0.55);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + padDur);
+      osc.connect(filter).connect(gain).connect(waitingBus);
+      osc.start(now);
+      osc.stop(now + padDur + 0.05);
+    });
+  }
+
+  // Soft bell/pluck melody note
+  const noteFreq = bar.notes[beat];
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(noteFreq, now);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.11, now + 0.04);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + stepDur * 1.45);
+  osc.connect(gain).connect(waitingBus);
+  osc.start(now);
+  osc.stop(now + stepDur * 1.5);
+
+  // Subtle heartbeat pulse
+  const pulse = audio.createOscillator();
+  const pGain = audio.createGain();
+  pulse.type = "sine";
+  pulse.frequency.setValueAtTime(beat === 0 ? 65.41 : 98.0, now);
+  pGain.gain.setValueAtTime(0.0001, now);
+  pGain.gain.linearRampToValueAtTime(beat === 0 ? 0.12 : 0.04, now + 0.03);
+  pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+  pulse.connect(pGain).connect(waitingBus);
+  pulse.start(now);
+  pulse.stop(now + 0.4);
+
+  waitingStep++;
+  waitingTimer = setTimeout(playWaitingStep, stepDur * 1000);
+}
+
+function startWaitingSong() {
+  if (!soundOn || party) return;
+  ensureAudio();
+  clearTimeout(waitingTimer);
+  const now = audio.currentTime;
+  waitingBus = audio.createGain();
+  waitingBus.gain.setValueAtTime(0.0001, now);
+  waitingBus.gain.linearRampToValueAtTime(0.65, now + 0.8);
+  waitingBus.connect(audio.destination);
+  playWaitingStep();
+}
+
+function stopWaitingSong(fadeSec = 0.25) {
+  clearTimeout(waitingTimer);
+  waitingTimer = null;
+  if (waitingBus && audio) {
+    const bus = waitingBus;
+    const now = audio.currentTime;
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setValueAtTime(Math.max(bus.gain.value, 0.0001), now);
+    bus.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+    setTimeout(() => { try { bus.disconnect(); } catch {} }, (fadeSec + 0.1) * 1000);
+  }
+  waitingBus = null;
+}
+
+soundBtn.onclick = e => {
+  e.stopPropagation();
+  soundOn = !soundOn;
+  if (soundOn) {
+    ensureAudio();
+    if (!party) startWaitingSong();
+    else if (!chimePlayed) playNewYearChime();
+  } else {
+    stopWaitingSong(0.2);
+  }
+  soundBtn.textContent = "Sound: " + (soundOn ? "On" : "Off");
+};
+
+function playNewYearChime() {
+  if (!soundOn || !audio || chimePlayed) return;
+  chimePlayed = true;
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((frequency, index) => {
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    const start = audio.currentTime + index * 0.22;
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.15);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 1.2);
+  });
+}
+
+function boom() {
+  if (!soundOn || !audio) return;
+  const len = audio.sampleRate * 1.2;
+  const buf = audio.createBuffer(1, len, audio.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+  src.buffer = buf;
+  filter.type = "lowpass"; filter.frequency.value = rand(350, 900);
+  gain.gain.value = .5;
+  src.connect(filter).connect(gain).connect(audio.destination);
+  src.start();
+}
+
+// Start the clock only after sound controls are ready.
+updateCountdown();
+setInterval(updateCountdown, 250);
+
+// ---------- Animation loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 16.67, 3);
+  last = now;
+
+  if (party) {
+    nextLaunch -= dt;
+    if (nextLaunch <= 0) {
+      launch();
+      if (Math.random() < .7) { launch(); launch(); }
+      nextLaunch = rand(8, 25);
+    }
+    updateFireworks(dt);
+  }
+
+  ctx.drawImage(sky, 0, 0, W, H);
+  for (const s of twinkles) {
+    ctx.fillStyle = `rgba(255,255,255,${.3 + .6 * Math.abs(Math.sin(now / 700 + s.p))})`;
+    ctx.fillRect(s.x, s.y, 1.8, 1.8);
+  }
+  if (flash > .02) {
+    ctx.fillStyle = `hsla(${flashHue},90%,60%,${flash * .1})`;
+    ctx.fillRect(0, 0, W, horizon);
+    flash *= Math.pow(.92, dt);
+  }
+  ctx.drawImage(fx, 0, 0, W, H);
+  ctx.drawImage(city, 0, 0, W, H);
+  drawTraffic(now);
+  drawWater(now);
+  requestAnimationFrame(loop);
+}
+
+function drawWater(now) {
+  const depth = H - horizon, k = canvas.width / W;
+  ctx.fillStyle = "#1b0f8a";
+  ctx.fillRect(0, horizon, W, depth);
+  ctx.globalAlpha = .85;
+  for (let y = 0; y < depth; y += 3) {
+    const wave = Math.sin(y * .5 + now / 300) * (2 + y * .09) + Math.sin(y * .17 - now / 520) * 4;
+    const sy = horizon - y * 1.9 - 3;
+    if (sy < 0) break;
+    ctx.drawImage(canvas, 0, sy * k, canvas.width, 3 * k, wave - 12, horizon + y, W + 24, 3.5);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 90; i++) {
+    const y = horizon + (i * 37 % 100) / 100 * depth;
+    const x = (i * 149.3 + Math.sin(now / 900 + i) * 30) % W;
+    ctx.fillStyle = `rgba(${i % 3 ? "70,80,255" : "200,50,200"},${.12 + .12 * Math.sin(now / 400 + i)})`;
+    ctx.fillRect(x, y, 20 + i % 5 * 9, 2);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  const shade = ctx.createLinearGradient(0, horizon, 0, H);
+  shade.addColorStop(0, "rgba(10,4,60,.05)");
+  shade.addColorStop(1, "rgba(6,2,40,.45)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, horizon, W, depth);
+}
+
+addEventListener("resize", resize);
+addEventListener("pointerdown", e => {
+  if (party && e.target === canvas) launch(e.clientX, Math.min(e.clientY, horizon - 80));
+});
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
